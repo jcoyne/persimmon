@@ -17,7 +17,7 @@ bytes = "1"
 futures = "0.3"
 hex = "0.4"
 # Not yet on crates.io, where the name belongs to an older, unrelated crate.
-honeybadger = { git = "https://github.com/honeybadger-io/honeybadger-rust", rev = "153ef95362203cc7e70a376316c76357c6f6b86e", optional = true }
+honeybadger = { version = "0.5.0", optional = true }
 http = "1"
 image = { version = "0.25", default-features = false, features = ["avif", "bmp", "jpeg", "png", "webp", "pnm"] }
 j2k = "0.14"
