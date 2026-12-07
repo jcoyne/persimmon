@@ -23,7 +23,7 @@ use crate::{
         AppState, overloaded_response,
         response::{error_response, text_response},
     },
-    storage::{Derivative, hash},
+    storage::Derivative,
 };
 
 use super::{PUBLIC_CACHE_CONTROL, Step, source};
@@ -55,10 +55,8 @@ pub(super) async fn serve(
     }
     // Concurrent requests for the same derivative wait here, so only the
     // first renders it and the rest find it in the cache.
-    let digest = hash(&key);
-    let index = usize::from(u8::from_str_radix(&digest[..2], 16).expect("hash prefix"));
-    let _derivative_guard = state.derivative_locks[index].lock().await;
-    if let Some(response) = cached_derivative(state, &key, mime).await? {
+    let (_derivative_guard, waited) = state.lock_derivative(&key).await;
+    if waited && let Some(response) = cached_derivative(state, &key, mime).await? {
         return Ok(response);
     }
     Metrics::increment(&state.storage.metrics.derivative_misses);

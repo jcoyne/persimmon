@@ -9,11 +9,14 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
+use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit};
 use tower_http::cors::CorsLayer;
 use tracing::{Instrument, info};
 
-use crate::{config::Config, storage::Storage};
+use crate::{
+    config::Config,
+    storage::{Storage, hash},
+};
 use routes::{health::HealthReport, iiif::requested_identifier};
 
 mod response;
@@ -47,6 +50,19 @@ impl AppState {
     /// Admits work without adding an unbounded waiter to an internal queue.
     pub(crate) fn try_admit(&self) -> Option<SemaphorePermit<'_>> {
         try_permit(&self.requests)
+    }
+
+    /// Takes the lock that lets only one request render `key`, and reports
+    /// whether it had to wait. Only after waiting can another request have
+    /// cached `key` since this one last looked.
+    pub(crate) async fn lock_derivative(&self, key: &str) -> (MutexGuard<'_, ()>, bool) {
+        let digest = hash(key);
+        let index = usize::from(u8::from_str_radix(&digest[..2], 16).expect("hash prefix"));
+        let lock = &self.derivative_locks[index];
+        match lock.try_lock() {
+            Ok(guard) => (guard, false),
+            Err(_) => (lock.lock().await, true),
+        }
     }
 }
 

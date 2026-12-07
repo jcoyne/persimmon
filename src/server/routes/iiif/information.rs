@@ -12,7 +12,7 @@ use crate::{
     config::Config,
     metrics::Metrics,
     server::{AppState, response::error_response},
-    storage::{Derivative, hash},
+    storage::Derivative,
 };
 
 use super::{PUBLIC_CACHE_CONTROL, Step, base_uri, source};
@@ -202,10 +202,8 @@ pub(super) async fn serve(
     // Serialize once when concurrent requests miss the same information
     // document. JSON and JSON-LD share bytes and negotiate only their media
     // type, so they can safely use the same cache entry.
-    let digest = hash(&key);
-    let index = usize::from(u8::from_str_radix(&digest[..2], 16).expect("hash prefix"));
-    let _derivative_guard = state.derivative_locks[index].lock().await;
-    if let Some(response) = cached_information(state, &key, media).await? {
+    let (_derivative_guard, waited) = state.lock_derivative(&key).await;
+    if waited && let Some(response) = cached_information(state, &key, media).await? {
         return Ok(response);
     }
     Metrics::increment(&state.storage.metrics.derivative_misses);
