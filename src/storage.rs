@@ -471,10 +471,7 @@ impl Storage {
                     body: output.body,
                 }))
             }
-            Err(e) if e.as_service_error().and_then(|e| e.code()) == Some("NoSuchKey") => {
-                Metrics::increment(&self.metrics.derivative_misses);
-                Ok(None)
-            }
+            Err(e) if e.as_service_error().and_then(|e| e.code()) == Some("NoSuchKey") => Ok(None),
             Err(e) => Err(e.into()),
         }
     }

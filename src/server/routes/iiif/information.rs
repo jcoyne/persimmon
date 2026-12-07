@@ -208,6 +208,7 @@ pub(super) async fn serve(
     if let Some(response) = cached_information(state, &key, media).await? {
         return Ok(response);
     }
+    Metrics::increment(&state.storage.metrics.derivative_misses);
     // Only the header is needed, so avoid downloading what may be a multi-gigabyte source.
     let (width, height, _) = source::dimensions(state, identifier, &generation).await?;
     let bytes = Bytes::from(

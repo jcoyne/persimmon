@@ -61,6 +61,7 @@ pub(super) async fn serve(
     if let Some(response) = cached_derivative(state, &key, mime).await? {
         return Ok(response);
     }
+    Metrics::increment(&state.storage.metrics.derivative_misses);
     let source = source::fetch(state, identifier, &generation).await?;
     source::wait(source.wait_for_header()).await?;
     let ((width, height, components), is_jxl) = source::probe(&source.path).await?;
