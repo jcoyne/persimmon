@@ -1,6 +1,6 @@
 # j2k decoder notes
 
-Persimmon decodes JP2 sources with the pure-Rust [`j2k`](https://github.com/frames-sg/j2k) crate, built against 0.15.0 from crates.io. These notes cover how Persimmon uses it, the measurements behind its memory reservation and early decodes, and the current tile-rendering baseline. Comparisons with Kakadu, which Persimmon used until 2026-10-30, and with earlier j2k releases are in the history of this file.
+Persimmon decodes JP2 sources with the pure-Rust [`j2k`](https://github.com/frames-sg/j2k) crate, built against 0.15.1 from crates.io. These notes cover how Persimmon uses it, the measurements behind its memory reservation and early decodes, and the current tile-rendering baseline. Comparisons with Kakadu, which Persimmon used until 2026-10-30, and with earlier j2k releases are in the history of this file.
 
 ## Using it
 
@@ -76,6 +76,26 @@ About 1 s of the 1.3 s is Moto, which took 0.25 to 0.46 s to answer each ranged 
 | | 8 | 34.8 | 34.7 | 96 MiB | 96 MiB |
 
 Every difference is within the spread between runs of the same version. `large.jp2` at concurrency 8 ran five times per version, because the first two 0.15.0 runs were 2 to 4% slower; across all five, the versions overlapped (58.2 to 60.1 tiles/s against 56.4 to 59.6). One 0.15.0 run of the SDR image at concurrency 1 peaked at 79 MiB, and seven others peaked at 57 MiB. The gray source is `gray.j2c` wrapped in a JP2 container. 0.15.0's change to fuse the last IDWT level of grayscale decodes into sample packing didn't change the speed or memory of these tiles.
+
+## j2k 0.15.1 against 0.15.0 (2026-12-26)
+
+0.15.1 rewrites the decoding engine. `tile_bench`, built once against each version, rendered every 1024 px tile at every scale natively on an Apple M3 Pro, with peak memory from `/usr/bin/time -l`. Each case ran twice per version, alternating which version went first. The figures are means of those runs:
+
+| Source | Concurrency | 0.15.0 tiles/s | 0.15.1 tiles/s | 0.15.0 footprint | 0.15.1 footprint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `archival.jp2`, 6000 × 4000, PLT | 1 | 18.6 | 27.4 | 18 MiB | 14 MiB |
+| | 8 | 122.9 | 178.0 | 80 MiB | 68 MiB |
+| `gg891fv3841_0002.jp2`, 5661 × 8287 SDR | 1 | 8.4 | 11.7 | 57 MiB | 52 MiB |
+| | 8 | 53.4 | 73.3 | 200 MiB | 182 MiB |
+| `large-plt.jp2`, 18000 × 12000, PLT | 8 | 65.4 | 97.6 | 89 MiB | 86 MiB |
+| `large.jp2`, 18000 × 12000, no PLT | 8 | 56.3 | 80.7 | 126 MiB | 223 MiB |
+| `sdr-map.jp2`, 18000 × 12000, 214 MB | 8 | 33.7 | 49.4 | 92 MiB | 90 MiB |
+
+Throughput rose 37 to 49%, and repeat runs of a version agreed within about 4%. The laptop was on battery with other applications open.
+
+The footprint of `large.jp2`, which has no PLT markers, grew by about 80% at concurrency 8, and from 69 MiB to 126 and 140 MiB at concurrency 4. A counting allocator around `j2k_decoder::decode_region` found no matching growth in live memory: the largest peak of a single decode was 8.9 MiB with 0.15.0 and 8.6 MiB with 0.15.1. The allocator may be keeping freed memory, but that isn't confirmed, and Linux hasn't been measured.
+
+With the same allocator, every tile of `archival.jp2`, `gg891fv3841_0002.jp2`, `large.jp2`, `large-plt.jp2` and the validator fixture (700 tiles) peaked at least 2.2 MiB below its j2k [memory reservation](#memory-reservation), and decoded to the same pixels with both versions. `sdr-map.jp2` and grayscale sources weren't compared.
 
 ## Running the benchmark
 
